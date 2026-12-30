@@ -482,36 +482,77 @@
     el.perfTokens.textContent = String(summary.total_tokens);
   }
 
-  async function refreshAll() {
-    try {
-      const [healthRes, chaosRes, ordersRes, refundsRes, approvalsRes, metricsRes] = await Promise.all([
-        fetch("/health"),
-        fetch("/api/chaos"),
-        fetch("/api/orders"),
-        fetch("/api/refunds"),
-        fetch("/api/approvals?status=pending"),
-        fetch("/api/metrics"),
-      ]);
-      if (healthRes.ok) {
-        const health = await healthRes.json();
-        el.modelBadge.textContent = health.model || "gemini";
+  async function fetchWithRetry(url, retries = 2) {
+    let lastErr = null;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) return res;
+        lastErr = new Error(`${url} returned ${res.status}`);
+      } catch (err) {
+        lastErr = err;
       }
-      if (chaosRes.ok) {
-        const chaos = await chaosRes.json();
-        state.chaosMode = Boolean(chaos.enabled);
-        renderChaosState();
+      if (attempt < retries) {
+        await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
       }
-      if (ordersRes.ok) state.orders = (await ordersRes.json()).orders || [];
-      if (refundsRes.ok) state.refunds = (await refundsRes.json()).refunds || [];
-      if (approvalsRes.ok) state.approvals = (await approvalsRes.json()).approvals || [];
-      if (metricsRes.ok) renderPerfMetrics(await metricsRes.json());
+    }
+    throw lastErr;
+  }
 
-      updateMetrics();
-      renderApprovals();
-      renderOrdersTable();
-      renderRefundsTable();
-    } catch (err) {
-      appendMessage("error", "Failed to load ledger state: " + err.message);
+  async function refreshAll() {
+    const results = await Promise.allSettled([
+      fetchWithRetry("/health"),
+      fetchWithRetry("/api/chaos"),
+      fetchWithRetry("/api/orders"),
+      fetchWithRetry("/api/refunds"),
+      fetchWithRetry("/api/approvals?status=pending"),
+      fetchWithRetry("/api/metrics"),
+    ]);
+
+    const [healthR, chaosR, ordersR, refundsR, approvalsR, metricsR] = results;
+    let failedCount = 0;
+
+    if (healthR.status === "fulfilled") {
+      const health = await healthR.value.json();
+      el.modelBadge.textContent = health.model || "gemini";
+    } else {
+      failedCount++;
+    }
+    if (chaosR.status === "fulfilled") {
+      const chaos = await chaosR.value.json();
+      state.chaosMode = Boolean(chaos.enabled);
+      renderChaosState();
+    } else {
+      failedCount++;
+    }
+    if (ordersR.status === "fulfilled") {
+      state.orders = (await ordersR.value.json()).orders || [];
+    } else {
+      failedCount++;
+    }
+    if (refundsR.status === "fulfilled") {
+      state.refunds = (await refundsR.value.json()).refunds || [];
+    } else {
+      failedCount++;
+    }
+    if (approvalsR.status === "fulfilled") {
+      state.approvals = (await approvalsR.value.json()).approvals || [];
+    } else {
+      failedCount++;
+    }
+    if (metricsR.status === "fulfilled") {
+      renderPerfMetrics(await metricsR.value.json());
+    } else {
+      failedCount++;
+    }
+
+    updateMetrics();
+    renderApprovals();
+    renderOrdersTable();
+    renderRefundsTable();
+
+    if (failedCount === results.length) {
+      appendMessage("error", "Could not reach backend after retrying. Refresh the page in a moment.");
     }
   }
 
