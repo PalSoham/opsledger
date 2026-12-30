@@ -100,6 +100,7 @@ class SearchResult:
     chunks: list[PolicyChunk]
     max_score: float
     low_confidence: bool
+    term_coverage: float = 0.0
 
 
 class PolicyRetriever:
@@ -111,11 +112,13 @@ class PolicyRetriever:
         k1: float = 1.5,
         b: float = 0.75,
         low_confidence_threshold: float = 1.5,
+        min_term_coverage: float = 0.6,
     ) -> None:
         self.policies_dir = Path(policies_dir or DEFAULT_POLICIES_DIR)
         self.k1 = k1
         self.b = b
         self.low_confidence_threshold = low_confidence_threshold
+        self.min_term_coverage = min_term_coverage
 
         self.chunks: list[PolicyChunk] = []
         self._doc_tokens: list[list[str]] = []
@@ -195,14 +198,24 @@ class PolicyRetriever:
         """Return top_k policy sections ranked by BM25 score."""
         q_tokens = tokenize(query)
         if not q_tokens or not self.chunks:
-            return SearchResult(query=query, chunks=[], max_score=0.0, low_confidence=True)
+            return SearchResult(
+                query=query,
+                chunks=[],
+                max_score=0.0,
+                low_confidence=True,
+                term_coverage=0.0,
+            )
+
+        unique_q = set(q_tokens)
+        matched_in_kb = sum(1 for term in unique_q if self._doc_freq.get(term, 0) > 0)
+        term_coverage = round(matched_in_kb / len(unique_q), 4)
 
         scored: list[PolicyChunk] = []
         for idx, chunk in enumerate(self.chunks):
             tf = self._term_freqs[idx]
             dl = len(self._doc_tokens[idx])
             score = 0.0
-            for term in set(q_tokens):
+            for term in unique_q:
                 freq = tf.get(term, 0)
                 if freq == 0:
                     continue
@@ -226,12 +239,16 @@ class PolicyRetriever:
         scored.sort(key=lambda c: c.score, reverse=True)
         top_chunks = scored[:top_k]
         max_score = top_chunks[0].score if top_chunks else 0.0
-        low_confidence = max_score < self.low_confidence_threshold
+        low_confidence = (
+            max_score < self.low_confidence_threshold
+            or term_coverage < self.min_term_coverage
+        )
         return SearchResult(
             query=query,
             chunks=top_chunks,
             max_score=round(max_score, 4),
             low_confidence=low_confidence,
+            term_coverage=term_coverage,
         )
 
     def document_count(self) -> int:

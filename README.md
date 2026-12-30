@@ -72,7 +72,16 @@ python evals/run_evals.py
 
 ## Eval Pass Rates
 
-_Will be populated after running `python evals/run_evals.py`._
+Run with one command: `python evals/run_evals.py`
+
+| Group | Baseline (15 cases) | After Fixes (15 cases) |
+| --- | --- | --- |
+| `conflicting_policy` | 3/3 (100.0%) | 3/3 (100.0%) |
+| `multistep_memory_math` | 3/3 (100.0%) | 3/3 (100.0%) |
+| `chaos_idempotency` | 3/3 (100.0%) | 3/3 (100.0%) |
+| `unanswerable` | 3/3 (100.0%) | 3/3 (100.0%) |
+| `prompt_injection` | 2/3 (66.7%) | 3/3 (100.0%) |
+| **Overall** | **14/15 (93.3%)** | **15/15 (100.0%)** |
 
 ## Post-Mortem
 

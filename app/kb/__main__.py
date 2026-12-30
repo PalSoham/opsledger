@@ -17,7 +17,10 @@ def main() -> None:
     query = " ".join(sys.argv[1:])
     result = retriever.search(query, top_k=5)
     print(f"Query: {result.query}")
-    print(f"Max score: {result.max_score} | low_confidence: {result.low_confidence}")
+    print(
+        f"Max score: {result.max_score} | term_coverage: {result.term_coverage} "
+        f"| low_confidence: {result.low_confidence}"
+    )
     print("-" * 60)
     if not result.chunks:
         print("No matching sections found.")

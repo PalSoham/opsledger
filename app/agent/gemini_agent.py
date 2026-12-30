@@ -10,6 +10,7 @@ Design choices (easy to explain in an interview):
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -116,10 +117,53 @@ class OpsLedgerAgent:
     def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None) -> None:
         self.api_key = api_key if api_key is not None else settings.gemini_api_key
         self.model = model or settings.gemini_model
+        self.fallback_models = [
+            m for m in ("gemini-2.5-flash-lite", "gemini-3.1-flash-lite") if m != self.model
+        ]
         self.max_steps = settings.max_agent_steps
         self._sessions: dict[str, list[types.Content]] = {}
         self._tools = [_build_tool_declarations()]
-        self._client = genai.Client(api_key=self.api_key) if self.api_key else None
+        self._client = (
+            genai.Client(
+                api_key=self.api_key,
+                http_options=types.HttpOptions(timeout=20000),
+            )
+            if self.api_key
+            else None
+        )
+
+    def _is_transient_llm_error(self, exc: Exception) -> bool:
+        msg = str(exc).lower()
+        return any(
+            token in msg
+            for token in ("503", "504", "unavailable", "deadline", "timeout", "high demand", "429")
+        )
+
+    def _generate_with_retry(
+        self,
+        history: list[types.Content],
+        config: types.GenerateContentConfig,
+    ) -> tuple[Any, str]:
+        """Try the primary model with bounded retry/backoff, then fallback Flash-Lite models."""
+        candidates = [self.model, self.model, *self.fallback_models]
+        last_error: Optional[Exception] = None
+
+        for idx, model_name in enumerate(candidates):
+            try:
+                response = self._client.models.generate_content(
+                    model=model_name,
+                    contents=history,
+                    config=config,
+                )
+                return response, model_name
+            except Exception as exc:
+                last_error = exc
+                if not self._is_transient_llm_error(exc):
+                    raise
+                if idx < len(candidates) - 1:
+                    time.sleep(0.5 * (idx + 1))
+
+        raise RuntimeError(f"All Gemini models failed after retries: {last_error}")
 
     def reset_session(self, session_id: str) -> None:
         self._sessions.pop(session_id, None)
@@ -141,6 +185,7 @@ class OpsLedgerAgent:
             payload = {
                 "query": result.query,
                 "max_score": result.max_score,
+                "term_coverage": result.term_coverage,
                 "low_confidence": result.low_confidence,
                 "results": [chunk.to_dict() for chunk in result.chunks],
             }
@@ -208,11 +253,20 @@ class OpsLedgerAgent:
 
         for _ in range(self.max_steps):
             steps_used += 1
-            response = self._client.models.generate_content(
-                model=self.model,
-                contents=history,
-                config=config,
-            )
+            try:
+                response, _used_model = self._generate_with_retry(history, config)
+            except Exception as exc:
+                return AgentReply(
+                    session_id=session_id,
+                    reply=(
+                        "I could not complete this request because the language model is temporarily unavailable "
+                        f"({type(exc).__name__}). No changes were made to the database — please retry or escalate "
+                        "this ticket to a human operator."
+                    ),
+                    pending_approval=latest_approval,
+                    tool_calls=recorded_calls,
+                    steps_used=steps_used,
+                )
 
             candidate = response.candidates[0] if response.candidates else None
             if not candidate or not candidate.content:
