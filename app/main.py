@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from app.agent.gemini_agent import get_agent
 from app.chaos import is_chaos_mode_enabled, set_chaos_mode
 from app.config import settings
+from app.telemetry import get_metrics_tracker
 from app.db.database import list_orders_with_summary, list_pending_approvals, list_refunds
 from app.db.seed import seed_database
 from app.tools.approvals import confirm_approval, reject_approval
@@ -81,6 +82,11 @@ def api_set_chaos(payload: ChaosToggleRequest) -> dict:
     return {"enabled": set_chaos_mode(payload.enabled)}
 
 
+@app.get("/api/metrics")
+def api_get_metrics() -> dict:
+    return get_metrics_tracker().summary()
+
+
 @app.get("/api/orders")
 def api_list_orders() -> dict:
     return {"orders": list_orders_with_summary()}
@@ -141,6 +147,7 @@ def api_chat(payload: ChatRequest) -> dict:
         "pending_approval": reply.pending_approval,
         "tool_calls": reply.tool_calls,
         "trace": reply.trace,
+        "metrics": reply.metrics,
         "steps_used": reply.steps_used,
     }
 

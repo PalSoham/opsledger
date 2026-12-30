@@ -19,6 +19,7 @@ from google.genai import types
 
 from app.config import settings
 from app.security.guardrails import detect_injection_signals, wrap_untrusted_data
+from app.telemetry import estimate_cost_usd, get_metrics_tracker
 from app.kb.retriever import get_retriever
 from app.tools.approvals import create_pending_approval
 from app.tools.handlers import check_eligibility, lookup_order
@@ -109,6 +110,7 @@ class AgentReply:
     pending_approval: Optional[dict] = None
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     trace: list[dict[str, Any]] = field(default_factory=list)
+    metrics: dict[str, Any] = field(default_factory=dict)
     steps_used: int = 0
 
 
@@ -274,6 +276,33 @@ class OpsLedgerAgent:
         trace: list[dict[str, Any]] = []
         latest_approval: Optional[dict] = None
         steps_used = 0
+        turn_t0 = time.perf_counter()
+        total_in_tokens = 0
+        total_out_tokens = 0
+        total_tokens = 0
+        total_cost_usd = 0.0
+        last_model_used = self.model
+
+        def finalize_metrics() -> dict[str, Any]:
+            latency_ms = round((time.perf_counter() - turn_t0) * 1000, 1)
+            cost = round(total_cost_usd, 6)
+            get_metrics_tracker().record(
+                session_id=session_id,
+                model=last_model_used,
+                latency_ms=latency_ms,
+                input_tokens=total_in_tokens,
+                output_tokens=total_out_tokens,
+                total_tokens=total_tokens,
+                cost_usd=cost,
+            )
+            return {
+                "model": last_model_used,
+                "latency_ms": latency_ms,
+                "input_tokens": total_in_tokens,
+                "output_tokens": total_out_tokens,
+                "total_tokens": total_tokens,
+                "cost_usd": cost,
+            }
 
         for _ in range(self.max_steps):
             steps_used += 1
@@ -302,8 +331,20 @@ class OpsLedgerAgent:
                     pending_approval=latest_approval,
                     tool_calls=recorded_calls,
                     trace=trace,
+                    metrics=finalize_metrics(),
                     steps_used=steps_used,
                 )
+
+            usage = getattr(response, "usage_metadata", None)
+            step_in = int(getattr(usage, "prompt_token_count", 0) or 0)
+            step_out = int(getattr(usage, "candidates_token_count", 0) or 0)
+            step_total = int(getattr(usage, "total_token_count", 0) or (step_in + step_out))
+            step_cost = estimate_cost_usd(used_model, step_in, step_out)
+            total_in_tokens += step_in
+            total_out_tokens += step_out
+            total_tokens += step_total
+            total_cost_usd += step_cost
+            last_model_used = used_model
 
             trace.append(
                 {
@@ -313,7 +354,13 @@ class OpsLedgerAgent:
                     "status": "ok",
                     "retries": max(0, len(llm_attempts) - 1),
                     "duration_ms": round((time.perf_counter() - llm_t0) * 1000, 1),
-                    "detail": {"attempts": llm_attempts},
+                    "detail": {
+                        "attempts": llm_attempts,
+                        "input_tokens": step_in,
+                        "output_tokens": step_out,
+                        "total_tokens": step_total,
+                        "cost_usd": step_cost,
+                    },
                 }
             )
 
@@ -334,6 +381,7 @@ class OpsLedgerAgent:
                     pending_approval=latest_approval,
                     tool_calls=recorded_calls,
                     trace=trace,
+                    metrics=finalize_metrics(),
                     steps_used=steps_used,
                 )
 
@@ -410,6 +458,7 @@ class OpsLedgerAgent:
             pending_approval=latest_approval,
             tool_calls=recorded_calls,
             trace=trace,
+            metrics=finalize_metrics(),
             steps_used=steps_used,
         )
 

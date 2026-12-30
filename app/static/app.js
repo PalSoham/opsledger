@@ -57,6 +57,10 @@
     approvalCountBadge: document.getElementById("approval-count-badge"),
     toolLog: document.getElementById("tool-log"),
     stepsUsedLabel: document.getElementById("steps-used-label"),
+    perfP50: document.getElementById("perf-p50"),
+    perfP95: document.getElementById("perf-p95"),
+    perfAvgCost: document.getElementById("perf-avg-cost"),
+    perfTokens: document.getElementById("perf-tokens"),
     tabOrders: document.getElementById("tab-orders"),
     tabRefunds: document.getElementById("tab-refunds"),
     orderFilters: document.getElementById("order-filters"),
@@ -464,14 +468,29 @@
     el.chaosLabel.textContent = state.chaosMode ? "Chaos Mode: Armed" : "Chaos Mode: Off";
   }
 
+  function renderPerfMetrics(summary) {
+    if (!summary || !summary.count) {
+      el.perfP50.textContent = "—";
+      el.perfP95.textContent = "—";
+      el.perfAvgCost.textContent = "—";
+      el.perfTokens.textContent = "0";
+      return;
+    }
+    el.perfP50.textContent = `${Math.round(summary.p50_latency_ms)} ms`;
+    el.perfP95.textContent = `${Math.round(summary.p95_latency_ms)} ms`;
+    el.perfAvgCost.textContent = `$${Number(summary.avg_cost_usd).toFixed(4)}`;
+    el.perfTokens.textContent = String(summary.total_tokens);
+  }
+
   async function refreshAll() {
     try {
-      const [healthRes, chaosRes, ordersRes, refundsRes, approvalsRes] = await Promise.all([
+      const [healthRes, chaosRes, ordersRes, refundsRes, approvalsRes, metricsRes] = await Promise.all([
         fetch("/health"),
         fetch("/api/chaos"),
         fetch("/api/orders"),
         fetch("/api/refunds"),
         fetch("/api/approvals?status=pending"),
+        fetch("/api/metrics"),
       ]);
       if (healthRes.ok) {
         const health = await healthRes.json();
@@ -485,6 +504,7 @@
       if (ordersRes.ok) state.orders = (await ordersRes.json()).orders || [];
       if (refundsRes.ok) state.refunds = (await refundsRes.json()).refunds || [];
       if (approvalsRes.ok) state.approvals = (await approvalsRes.json()).approvals || [];
+      if (metricsRes.ok) renderPerfMetrics(await metricsRes.json());
 
       updateMetrics();
       renderApprovals();

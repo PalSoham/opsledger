@@ -564,6 +564,24 @@ input:focus-visible {
   color: var(--text-muted);
 }
 
+.turn-metrics-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 20px;
+  background-color: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-hairline);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.turn-metrics-bar strong {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
 .tool-log {
   padding: 12px 20px;
   max-height: 440px;

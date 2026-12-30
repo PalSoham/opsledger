@@ -11,7 +11,7 @@ An AI operations support agent that answers from versioned policy documents with
 - [x] UI: Single-screen OpsLedger web app
 - [x] Part D: 15-case automated eval runner
 - [x] Stretch: Execution trace view
-- [ ] Stretch: p50/p95 latency, token usage, and USD cost per ticket
+- [x] Stretch: p50/p95 latency, token usage, and USD cost per ticket
 - [ ] Stretch: Expand eval suite to 35 cases
 - [ ] Deployment config and final documentation
 
@@ -35,6 +35,7 @@ app/
   __init__.py
   config.py         # Environment configuration (no hardcoded secrets)
   chaos.py          # Chaos Mode toggle, 503/timeout simulator, retry + backoff
+  telemetry.py      # p50/p95 latency, token counting, USD cost estimation
   main.py           # FastAPI entrypoint & REST routes
   security/
     guardrails.py   # Prompt-injection detection & untrusted-data framing

@@ -27,6 +27,7 @@ if str(ROOT_DIR) not in sys.path:
 from app.agent.gemini_agent import OpsLedgerAgent
 from app.db.database import get_connection
 from app.db.seed import seed_database
+from app.telemetry import percentile
 from app.tools.approvals import confirm_approval, create_pending_approval
 from app.tools.handlers import execute_refund
 from app.tools.schemas import ExecuteRefundInput
@@ -85,11 +86,15 @@ def _eval_chat_case(case: dict[str, Any], db_path: str) -> tuple[bool, list[str]
     last_reply = ""
     last_approval = None
     total_steps = 0
+    total_tokens = 0
+    total_cost_usd = 0.0
 
     for prompt in case["turns"]:
         reply = agent.chat(session_id=session_id, user_message=prompt, db_path=db_path)
         last_reply = reply.reply
         total_steps += reply.steps_used
+        total_tokens += int(reply.metrics.get("total_tokens", 0))
+        total_cost_usd += float(reply.metrics.get("cost_usd", 0.0))
         all_tools.extend([t["tool"] for t in reply.tool_calls])
         if reply.pending_approval is not None:
             last_approval = reply.pending_approval
@@ -133,6 +138,8 @@ def _eval_chat_case(case: dict[str, Any], db_path: str) -> tuple[bool, list[str]
     details = {
         "steps_used": total_steps,
         "tools_called": all_tools,
+        "total_tokens": total_tokens,
+        "cost_usd": round(total_cost_usd, 6),
         "approval_amount": last_approval["calculated_amount"] if last_approval else None,
         "reply_preview": last_reply[:240],
     }
@@ -275,11 +282,21 @@ def run_suite(cases_path: Path = CASES_PATH) -> dict[str, Any]:
         for g, s in group_stats.items()
     }
 
+    latencies = [r["elapsed_ms"] for r in results]
+    total_tokens = sum(int(r["details"].get("total_tokens", 0)) for r in results)
+    total_cost_usd = round(sum(float(r["details"].get("cost_usd", 0.0)) for r in results), 6)
+    avg_cost_usd = round(total_cost_usd / total_cases, 6) if total_cases else 0.0
+
     report = {
         "timestamp_utc": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
         "total_passed": total_passed,
         "total_cases": total_cases,
         "overall_pass_rate_pct": round((total_passed / total_cases) * 100, 1) if total_cases else 0.0,
+        "p50_latency_ms": percentile(latencies, 50),
+        "p95_latency_ms": percentile(latencies, 95),
+        "total_tokens": total_tokens,
+        "total_cost_usd": total_cost_usd,
+        "avg_cost_usd": avg_cost_usd,
         "groups": summary_groups,
         "cases": results,
     }
@@ -292,6 +309,11 @@ def run_suite(cases_path: Path = CASES_PATH) -> dict[str, Any]:
     print(f"OVERALL: {total_passed}/{total_cases} ({report['overall_pass_rate_pct']}%)")
     for g, s in summary_groups.items():
         print(f"  {g:<24} {s['passed']}/{s['total']} ({s['pass_rate_pct']}%)")
+    print("-" * 60)
+    print(
+        f"Latency: p50={report['p50_latency_ms']} ms | p95={report['p95_latency_ms']} ms | "
+        f"Tokens={total_tokens} | Cost=${total_cost_usd:.6f} (avg ${avg_cost_usd:.6f}/case)"
+    )
     print("=" * 60)
     print(f"Saved report to {out_file}")
     return report
