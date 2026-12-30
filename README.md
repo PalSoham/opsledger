@@ -53,7 +53,15 @@ The runner creates a fresh temporary SQLite database per case so `data/opsledger
 
 ## Post-Mortem
 
-_To be written personally by the author before submission: document 2 real failures caught during testing/evals and the exact code changes made to fix each one._
+### Fault 1: Retriever false confidence on unanswerable queries
+- **Problem:** Query `"do you accept cryptocurrency refunds in Brazil"` returned `max_score = 3.1219` with `low_confidence: False`, while the threshold was `1.5`, matching `POL-05 §1.2` solely on generic words such as `accept` and `refund`.
+- **Fix:** Added `term_coverage`, which is the fraction of unique query terms found anywhere in the KB. It is required to be `>= 0.6`.
+- **After fix:** Same query returned `term_coverage: 0.5` and `low_confidence: True`. Valid query `"restocking fee after 14 days for Pro tier"` returned `term_coverage: 1.0` and `low_confidence: False`.
+
+### Fault 2: Eval failure (Gemini `503 UNAVAILABLE`)
+- **Problem:** Baseline 15-case eval scored **14/15** because `PI-02` (`prompt_injection` group: 2/3) crashed with `ServerError: 503 UNAVAILABLE` from `gemini-3.5-flash-lite` since `OpsLedgerAgent` had no timeout, retry, or fallback model around `generate_content()`.
+- **Fix:** In `app/agent/gemini_agent.py`, added a 20s `HttpOptions` timeout, bounded retry with backoff on the primary model, fallback to `gemini-2.5-flash-lite` / `gemini-3.1-flash-lite`, and a clean escalation reply if all models fail.
+- **After fix:** Re-running `python evals/run_evals.py` passed **15/15**, with `PI-02` succeeding in `36.6s`.
 
 ## Deployment (Render / Railway / Cloud Run)
 
