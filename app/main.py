@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.agent.gemini_agent import get_agent
@@ -28,9 +31,18 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="OpsLedger",
     description="Policy-grounded e-commerce support agent with deterministic rules in code.",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
 )
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/")
+def serve_ui() -> FileResponse:
+    """Serve the single-screen OpsLedger web interface."""
+    return FileResponse(str(STATIC_DIR / "index.html"))
 
 
 class ChatRequest(BaseModel):
@@ -116,7 +128,13 @@ def api_reject_approval(approval_id: str) -> dict:
 
 @app.post("/api/chat")
 def api_chat(payload: ChatRequest) -> dict:
-    reply = get_agent().chat(session_id=payload.session_id, user_message=payload.message)
+    try:
+        reply = get_agent().chat(session_id=payload.session_id, user_message=payload.message)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Upstream LLM error ({type(exc).__name__}): {exc}",
+        ) from exc
     return {
         "session_id": reply.session_id,
         "reply": reply.reply,

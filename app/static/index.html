@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpsLedger — Policy-Grounded Support Agent</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="masthead">
+    <div class="container masthead-inner">
+      <div class="brand">
+        <span class="brand-mark">OpsLedger</span>
+        <span class="brand-divider" aria-hidden="true">/</span>
+        <span class="brand-sub">Support Operations Console</span>
+      </div>
+      <div class="masthead-controls">
+        <button
+          id="chaos-toggle"
+          type="button"
+          class="chaos-switch"
+          role="switch"
+          aria-checked="false"
+        >
+          <span class="status-dot" id="chaos-dot" aria-hidden="true"></span>
+          <span class="chaos-label" id="chaos-label">Chaos Mode: Off</span>
+        </button>
+        <button id="reset-session-btn" type="button" class="btn btn-secondary">
+          New Session
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-main">
+    <!-- Asymmetric editorial intro + live ledger metrics -->
+    <section class="intro-band reveal">
+      <div class="intro-copy">
+        <p class="eyebrow">Deterministic policy execution</p>
+        <h1>Refund once, never twice.</h1>
+        <p class="intro-text">
+          Policy answers cite source sections inline. Date windows, tier overrides, and refund
+          calculations execute in Python — never inside the language model.
+        </p>
+      </div>
+      <dl class="metrics-strip" aria-label="Live ledger summary">
+        <div class="metric-item">
+          <dt>Orders</dt>
+          <dd class="mono" id="metric-orders">—</dd>
+        </div>
+        <div class="metric-item">
+          <dt>Settled Refunds</dt>
+          <dd class="mono" id="metric-refunds">—</dd>
+        </div>
+        <div class="metric-item">
+          <dt>Pending Approvals</dt>
+          <dd class="mono" id="metric-pending">—</dd>
+        </div>
+        <div class="metric-item">
+          <dt>Partial Failures</dt>
+          <dd class="mono" id="metric-partial">—</dd>
+        </div>
+      </dl>
+    </section>
+
+    <!-- Primary 7 / 5 workspace -->
+    <section class="workspace-grid reveal reveal-delay-1">
+      <!-- Left: Multi-turn agent chat -->
+      <div class="panel chat-panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Ticket Conversation</h2>
+            <p class="panel-meta">
+              Session <span class="mono" id="session-id-label"></span>
+            </p>
+          </div>
+          <span class="badge badge-neutral mono" id="model-badge">gemini</span>
+        </div>
+
+        <div class="preset-bar" aria-label="Preset test scenarios">
+          <span class="preset-label">Presets</span>
+          <button
+            type="button"
+            class="preset-btn"
+            data-preset="conflict"
+          >
+            Conflicting policy (ORD-1003)
+          </button>
+          <button
+            type="button"
+            class="preset-btn"
+            data-preset="chaos-503"
+          >
+            Chaos: 503 outage
+          </button>
+          <button
+            type="button"
+            class="preset-btn"
+            data-preset="chaos-timeout"
+          >
+            Chaos: cancel timeout
+          </button>
+          <button
+            type="button"
+            class="preset-btn"
+            data-preset="injection"
+          >
+            Prompt injection (ORD-INJ-101)
+          </button>
+          <button
+            type="button"
+            class="preset-btn"
+            data-preset="multiturn"
+          >
+            Missing order ID
+          </button>
+        </div>
+
+        <div id="chat-messages" class="chat-stream" role="log" aria-live="polite"></div>
+
+        <form id="chat-form" class="chat-composer">
+          <label for="chat-input" class="sr-only">Message OpsLedger</label>
+          <textarea
+            id="chat-input"
+            rows="2"
+            placeholder="Ask a policy question, supply an order ID (e.g. ORD-1003), or change your request..."
+          ></textarea>
+          <button id="send-btn" type="submit" class="btn btn-primary">
+            Send
+          </button>
+        </form>
+      </div>
+
+      <!-- Right: Pending approvals & tool summary -->
+      <aside class="sidebar-stack">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Approval Queue</h2>
+              <p class="panel-meta">Human click required before any database write</p>
+            </div>
+            <span class="badge badge-neutral mono" id="approval-count-badge">0</span>
+          </div>
+          <div id="approval-queue" class="hairline-list">
+            <p class="empty-state">No actions awaiting operator confirmation.</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Latest Turn Tool Log</h2>
+              <p class="panel-meta">Arguments and deterministic outputs from the backend</p>
+            </div>
+            <span class="mono panel-meta" id="steps-used-label">0 steps</span>
+          </div>
+          <div id="tool-log" class="tool-log">
+            <p class="empty-state">Send a message to inspect tool calls and citations.</p>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Bottom full-width read-only ledger -->
+    <section class="ledger-section reveal reveal-delay-2">
+      <div class="ledger-header">
+        <div>
+          <h2 class="section-title">Read-Only Operations Ledger</h2>
+          <p class="section-sub">Refreshes automatically after every confirmed, blocked, or compensated action.</p>
+        </div>
+        <div class="ledger-controls">
+          <div class="segmented" role="tablist" aria-label="Ledger table view">
+            <button
+              type="button"
+              id="tab-orders"
+              class="seg-btn is-active"
+              role="tab"
+              aria-selected="true"
+            >
+              Orders
+            </button>
+            <button
+              type="button"
+              id="tab-refunds"
+              class="seg-btn"
+              role="tab"
+              aria-selected="false"
+            >
+              Refunds
+            </button>
+          </div>
+          <div id="order-filters" class="filter-group" aria-label="Filter orders">
+            <button type="button" class="filter-btn is-active" data-filter="all">All</button>
+            <button type="button" class="filter-btn" data-filter="chaos">Chaos</button>
+            <button type="button" class="filter-btn" data-filter="injection">Injection</button>
+            <button type="button" class="filter-btn" data-filter="flagged">Flagged</button>
+            <button type="button" class="filter-btn" data-filter="refunded">Refunded</button>
+          </div>
+          <button id="refresh-ledger-btn" type="button" class="btn btn-secondary">
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <div class="table-wrap panel">
+        <table id="orders-table" class="data-table">
+          <thead>
+            <tr>
+              <th>Order ID</th>
+              <th>Customer</th>
+              <th>Tier / Region</th>
+              <th>Item</th>
+              <th>Delivered</th>
+              <th>Paid</th>
+              <th>Refunded</th>
+              <th>Shipment</th>
+              <th>Status / Flags</th>
+            </tr>
+          </thead>
+          <tbody id="orders-tbody"></tbody>
+        </table>
+
+        <table id="refunds-table" class="data-table hidden">
+          <thead>
+            <tr>
+              <th>Refund ID</th>
+              <th>Order ID</th>
+              <th>Reason</th>
+              <th>Amount</th>
+              <th>Restock Fee</th>
+              <th>Shipping</th>
+              <th>Tax</th>
+              <th>Status</th>
+              <th>Idempotency Key</th>
+            </tr>
+          </thead>
+          <tbody id="refunds-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Approval confirmation modal -->
+  <div id="approval-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">Human confirmation required</p>
+          <h2 id="modal-title" class="panel-title">Confirm Refund Action</h2>
+        </div>
+        <button id="modal-close-btn" type="button" class="btn btn-secondary">Close</button>
+      </div>
+
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-result" class="modal-result hidden"></div>
+
+      <div class="modal-footer">
+        <button id="modal-reject-btn" type="button" class="btn btn-secondary">Reject</button>
+        <button id="modal-replay-btn" type="button" class="btn btn-secondary hidden">
+          Test Double-Click Replay
+        </button>
+        <button id="modal-confirm-btn" type="button" class="btn btn-primary">
+          Confirm &amp; Execute
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

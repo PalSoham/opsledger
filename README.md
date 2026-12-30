@@ -8,7 +8,7 @@ An AI operations support agent that answers from versioned policy documents with
 - [x] Part A: 10 policy docs with conflicts, dated addendum, and retriever
 - [x] Part B: SQLite database, strictly typed tools, rule engine, and approval flow
 - [x] Part C: Chaos Mode recovery, loop cap, and prompt-injection defenses
-- [ ] UI: Single-screen OpsLedger web app
+- [x] UI: Single-screen OpsLedger web app
 - [ ] Part D: 15-case automated eval runner
 - [ ] Stretch: Execution trace view
 - [ ] Stretch: p50/p95 latency, token usage, and USD cost per ticket
@@ -26,7 +26,7 @@ Copy-Item .env.example .env
 uvicorn app.main:app --reload
 ```
 
-Open `http://127.0.0.1:8000/health` to verify the server responds.
+Open `http://127.0.0.1:8000` for the OpsLedger web UI (or `http://127.0.0.1:8000/docs` for the API explorer).
 
 ## Project Structure
 
@@ -51,6 +51,10 @@ app/
     approvals.py    # Human confirmation queue for data-changing actions
   agent/
     gemini_agent.py # Multi-turn Gemini agent with tool-calling loop cap
+  static/
+    index.html      # Single-screen OpsLedger web UI
+    styles.css      # Editorial light design system
+    app.js          # Plain JS controller (presets, chaos toggle, modal, ledger)
 docs/
   policies/         # 9 policy docs + 1 dated addendum (ADD-2026-09)
 .env.example        # Template for required environment variables
