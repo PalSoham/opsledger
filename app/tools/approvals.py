@@ -84,6 +84,8 @@ def create_pending_approval(
 def confirm_approval(
     approval_id: str,
     approved_by: str = "human_operator",
+    chaos_mode: Optional[bool] = None,
+    max_retries: int = 2,
     db_path: Optional[str] = None,
 ) -> dict:
     """Confirm a pending approval and execute the refund with its stored idempotency key."""
@@ -105,6 +107,8 @@ def confirm_approval(
             idempotency_key=row["idempotency_key"],
             approved_by=approved_by,
             action_type=row["action_type"],
+            chaos_mode=chaos_mode,
+            max_retries=max_retries,
         ),
         db_path=db_path,
     )

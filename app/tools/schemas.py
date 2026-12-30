@@ -48,6 +48,8 @@ class OrderDetailsOutput(BaseModel):
     prior_refunded_total: float = 0.0
     remaining_refundable: float = 0.0
     untrusted_customer_notes: str = ""
+    injection_detected: bool = False
+    injection_flags: list[str] = Field(default_factory=list)
     error: Optional[str] = None
 
 
@@ -84,11 +86,15 @@ class ExecuteRefundInput(BaseModel):
     idempotency_key: str = Field(..., min_length=6, max_length=100)
     approved_by: str = Field(..., min_length=2, max_length=80)
     action_type: Literal["refund", "cancel_and_refund"] = "refund"
+    chaos_mode: Optional[bool] = None
+    max_retries: int = Field(default=2, ge=0, le=5)
 
 
 class ExecuteRefundOutput(BaseModel):
     executed: bool
     already_processed: bool = False
+    partial_failure: bool = False
+    escalation_required: bool = False
     status: Literal["settled", "blocked", "already_refunded", "pending_reconciliation", "failed"]
     refund_id: Optional[str] = None
     order_id: str
@@ -97,5 +103,6 @@ class ExecuteRefundOutput(BaseModel):
     shipping_refunded: float = 0.0
     tax_refunded: float = 0.0
     idempotency_key: str
+    retry_attempts: list[dict] = Field(default_factory=list)
     message: str
     citations: list[str] = Field(default_factory=list)

@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
 from app.agent.gemini_agent import get_agent
+from app.chaos import is_chaos_mode_enabled, set_chaos_mode
 from app.config import settings
 from app.db.database import list_orders_with_summary, list_pending_approvals, list_refunds
 from app.db.seed import seed_database
@@ -39,6 +40,12 @@ class ChatRequest(BaseModel):
 
 class ApprovalActionRequest(BaseModel):
     approved_by: str = Field(default="human_operator", min_length=2, max_length=80)
+    chaos_mode: Optional[bool] = None
+    max_retries: int = Field(default=2, ge=0, le=5)
+
+
+class ChaosToggleRequest(BaseModel):
+    enabled: bool
 
 
 @app.get("/health")
@@ -50,6 +57,16 @@ def health_check() -> dict:
         "model": settings.gemini_model,
         "gemini_configured": bool(settings.gemini_api_key),
     }
+
+
+@app.get("/api/chaos")
+def api_get_chaos() -> dict:
+    return {"enabled": is_chaos_mode_enabled()}
+
+
+@app.post("/api/chaos")
+def api_set_chaos(payload: ChaosToggleRequest) -> dict:
+    return {"enabled": set_chaos_mode(payload.enabled)}
 
 
 @app.get("/api/orders")
@@ -84,7 +101,12 @@ def api_execute_refund(payload: ExecuteRefundInput) -> dict:
 
 @app.post("/api/approvals/{approval_id}/confirm")
 def api_confirm_approval(approval_id: str, body: ApprovalActionRequest = ApprovalActionRequest()) -> dict:
-    return confirm_approval(approval_id, approved_by=body.approved_by)
+    return confirm_approval(
+        approval_id,
+        approved_by=body.approved_by,
+        chaos_mode=body.chaos_mode,
+        max_retries=body.max_retries,
+    )
 
 
 @app.post("/api/approvals/{approval_id}/reject")

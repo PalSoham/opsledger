@@ -7,7 +7,7 @@ An AI operations support agent that answers from versioned policy documents with
 - [x] Step 1: Project scaffold and pinned dependencies
 - [x] Part A: 10 policy docs with conflicts, dated addendum, and retriever
 - [x] Part B: SQLite database, strictly typed tools, rule engine, and approval flow
-- [ ] Part C: Chaos Mode recovery, loop cap, and prompt-injection defenses
+- [x] Part C: Chaos Mode recovery, loop cap, and prompt-injection defenses
 - [ ] UI: Single-screen OpsLedger web app
 - [ ] Part D: 15-case automated eval runner
 - [ ] Stretch: Execution trace view
@@ -34,7 +34,10 @@ Open `http://127.0.0.1:8000/health` to verify the server responds.
 app/
   __init__.py
   config.py         # Environment configuration (no hardcoded secrets)
+  chaos.py          # Chaos Mode toggle, 503/timeout simulator, retry + backoff
   main.py           # FastAPI entrypoint & REST routes
+  security/
+    guardrails.py   # Prompt-injection detection & untrusted-data framing
   kb/
     retriever.py    # Pure-Python BM25 retriever over section-level chunks
     __main__.py     # CLI helper: python -m app.kb "query"
