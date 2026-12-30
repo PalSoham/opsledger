@@ -9,7 +9,6 @@ Why pure Python BM25?
 from __future__ import annotations
 
 import math
-import re
 from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -25,10 +24,6 @@ STOPWORDS = {
     "we", "they", "me", "you", "there", "then", "than", "any", "all", "no",
 }
 
-_TOKEN_RE = re.compile(r"[a-z0-9]+")
-_SECTION_RE = re.compile(r"^##\s+(\d+(?:\.\d+)*)\s+(.+)$")
-
-
 def _normalize_token(tok: str) -> str:
     """Tiny suffix trimmer so plurals/inflections match cleanly."""
     if len(tok) <= 3:
@@ -40,9 +35,26 @@ def _normalize_token(tok: str) -> str:
 
 
 def tokenize(text: str) -> list[str]:
-    """Lowercase, split on alphanumerics, drop stopwords, lightly stem."""
-    raw = _TOKEN_RE.findall(text.lower())
-    return [_normalize_token(t) for t in raw if t not in STOPWORDS]
+    """Lowercase, keep letters/digits separated by spaces, drop stopwords, lightly stem."""
+    cleaned = "".join(ch if ch.isalnum() else " " for ch in text.lower())
+    return [_normalize_token(t) for t in cleaned.split() if t not in STOPWORDS]
+
+
+def _parse_section_header(line: str) -> Optional[tuple[str, str]]:
+    """Parse headings like '## 2.1 Restocking Fee' into ('2.1', 'Restocking Fee')."""
+    if not line.startswith("## "):
+        return None
+    parts = line[3:].strip().split(maxsplit=1)
+    if len(parts) != 2:
+        return None
+    sec_num, heading = parts[0], parts[1].strip()
+    is_valid_number = (
+        sec_num[0].isdigit()
+        and all(ch.isdigit() or ch == "." for ch in sec_num)
+    )
+    if not is_valid_number:
+        return None
+    return sec_num, heading
 
 
 def _parse_frontmatter(raw_text: str) -> tuple[dict[str, str], str]:
@@ -148,11 +160,10 @@ class PolicyRetriever:
                 )
 
             for line in body.splitlines():
-                match = _SECTION_RE.match(line.strip())
-                if match:
+                header = _parse_section_header(line.strip())
+                if header:
                     flush()
-                    current_section = match.group(1)
-                    current_heading = match.group(2).strip()
+                    current_section, current_heading = header
                     buf = []
                 else:
                     buf.append(line)
