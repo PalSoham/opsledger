@@ -9,7 +9,7 @@ An AI operations support agent that answers from versioned policy documents with
 - [x] Part B: SQLite database, strictly typed tools, rule engine, and approval flow
 - [x] Part C: Chaos Mode recovery, loop cap, and prompt-injection defenses
 - [x] UI: Single-screen OpsLedger web app
-- [ ] Part D: 15-case automated eval runner
+- [x] Part D: 15-case automated eval runner
 - [ ] Stretch: Execution trace view
 - [ ] Stretch: p50/p95 latency, token usage, and USD cost per ticket
 - [ ] Stretch: Expand eval suite to 35 cases
@@ -57,8 +57,17 @@ app/
     app.js          # Plain JS controller (presets, chaos toggle, modal, ledger)
 docs/
   policies/         # 9 policy docs + 1 dated addendum (ADD-2026-09)
+evals/
+  cases.json        # 15 evaluation cases (3 per group)
+  run_evals.py      # One-command eval runner: python evals/run_evals.py
 .env.example        # Template for required environment variables
 requirements.txt    # Pinned Python dependencies
+```
+
+## Running Evals
+
+```powershell
+python evals/run_evals.py
 ```
 
 ## Eval Pass Rates
