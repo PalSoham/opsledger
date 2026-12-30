@@ -1,13 +1,44 @@
 """FastAPI entrypoint for OpsLedger."""
 
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from typing import Optional
+
 from fastapi import FastAPI
+from pydantic import BaseModel, Field
+
+from app.agent.gemini_agent import get_agent
 from app.config import settings
+from app.db.database import list_orders_with_summary, list_pending_approvals, list_refunds
+from app.db.seed import seed_database
+from app.tools.approvals import confirm_approval, reject_approval
+from app.tools.handlers import check_eligibility, execute_refund, lookup_order
+from app.tools.schemas import CheckEligibilityInput, ExecuteRefundInput, LookupOrderInput
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Ensure database schema exists and demo data is seeded on first boot.
+    seed_database(force=False)
+    yield
+
 
 app = FastAPI(
     title="OpsLedger",
     description="Policy-grounded e-commerce support agent with deterministic rules in code.",
-    version="0.1.0",
+    version="0.2.0",
+    lifespan=lifespan,
 )
+
+
+class ChatRequest(BaseModel):
+    session_id: str = Field(..., min_length=1, max_length=80)
+    message: str = Field(..., min_length=1, max_length=2000)
+
+
+class ApprovalActionRequest(BaseModel):
+    approved_by: str = Field(default="human_operator", min_length=2, max_length=80)
 
 
 @app.get("/health")
@@ -19,3 +50,61 @@ def health_check() -> dict:
         "model": settings.gemini_model,
         "gemini_configured": bool(settings.gemini_api_key),
     }
+
+
+@app.get("/api/orders")
+def api_list_orders() -> dict:
+    return {"orders": list_orders_with_summary()}
+
+
+@app.get("/api/refunds")
+def api_list_refunds() -> dict:
+    return {"refunds": list_refunds()}
+
+
+@app.get("/api/approvals")
+def api_list_approvals(status: Optional[str] = "pending") -> dict:
+    return {"approvals": list_pending_approvals(status=status)}
+
+
+@app.post("/api/tools/lookup_order")
+def api_lookup_order(payload: LookupOrderInput) -> dict:
+    return lookup_order(payload).model_dump()
+
+
+@app.post("/api/tools/check_eligibility")
+def api_check_eligibility(payload: CheckEligibilityInput) -> dict:
+    return check_eligibility(payload).model_dump()
+
+
+@app.post("/api/tools/execute_refund")
+def api_execute_refund(payload: ExecuteRefundInput) -> dict:
+    return execute_refund(payload).model_dump()
+
+
+@app.post("/api/approvals/{approval_id}/confirm")
+def api_confirm_approval(approval_id: str, body: ApprovalActionRequest = ApprovalActionRequest()) -> dict:
+    return confirm_approval(approval_id, approved_by=body.approved_by)
+
+
+@app.post("/api/approvals/{approval_id}/reject")
+def api_reject_approval(approval_id: str) -> dict:
+    return reject_approval(approval_id)
+
+
+@app.post("/api/chat")
+def api_chat(payload: ChatRequest) -> dict:
+    reply = get_agent().chat(session_id=payload.session_id, user_message=payload.message)
+    return {
+        "session_id": reply.session_id,
+        "reply": reply.reply,
+        "pending_approval": reply.pending_approval,
+        "tool_calls": reply.tool_calls,
+        "steps_used": reply.steps_used,
+    }
+
+
+@app.post("/api/chat/{session_id}/reset")
+def api_reset_chat(session_id: str) -> dict:
+    get_agent().reset_session(session_id)
+    return {"reset": True, "session_id": session_id}

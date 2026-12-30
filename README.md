@@ -6,7 +6,7 @@ An AI operations support agent that answers from versioned policy documents with
 
 - [x] Step 1: Project scaffold and pinned dependencies
 - [x] Part A: 10 policy docs with conflicts, dated addendum, and retriever
-- [ ] Part B: SQLite database, strictly typed tools, rule engine, and approval flow
+- [x] Part B: SQLite database, strictly typed tools, rule engine, and approval flow
 - [ ] Part C: Chaos Mode recovery, loop cap, and prompt-injection defenses
 - [ ] UI: Single-screen OpsLedger web app
 - [ ] Part D: 15-case automated eval runner
@@ -34,10 +34,20 @@ Open `http://127.0.0.1:8000/health` to verify the server responds.
 app/
   __init__.py
   config.py         # Environment configuration (no hardcoded secrets)
-  main.py           # FastAPI entrypoint
+  main.py           # FastAPI entrypoint & REST routes
   kb/
     retriever.py    # Pure-Python BM25 retriever over section-level chunks
     __main__.py     # CLI helper: python -m app.kb "query"
+  db/
+    database.py     # SQLite schema and read helpers
+    seed.py         # Idempotent seed script (12 accounts, 28 orders)
+  tools/
+    schemas.py      # Strictly typed Pydantic schemas for the 3 tools
+    rules.py        # Deterministic policy & Decimal refund math engine
+    handlers.py     # lookup_order, check_eligibility, execute_refund
+    approvals.py    # Human confirmation queue for data-changing actions
+  agent/
+    gemini_agent.py # Multi-turn Gemini agent with tool-calling loop cap
 docs/
   policies/         # 9 policy docs + 1 dated addendum (ADD-2026-09)
 .env.example        # Template for required environment variables
