@@ -5,7 +5,7 @@ An AI operations support agent that answers from versioned policy documents with
 ## Status
 
 - [x] Step 1: Project scaffold and pinned dependencies
-- [ ] Part A: 10 policy docs with conflicts, dated addendum, and retriever
+- [x] Part A: 10 policy docs with conflicts, dated addendum, and retriever
 - [ ] Part B: SQLite database, strictly typed tools, rule engine, and approval flow
 - [ ] Part C: Chaos Mode recovery, loop cap, and prompt-injection defenses
 - [ ] UI: Single-screen OpsLedger web app
@@ -33,10 +33,15 @@ Open `http://127.0.0.1:8000/health` to verify the server responds.
 ```text
 app/
   __init__.py
-  config.py      # Environment configuration (no hardcoded secrets)
-  main.py        # FastAPI entrypoint
-.env.example     # Template for required environment variables
-requirements.txt # Pinned Python dependencies
+  config.py         # Environment configuration (no hardcoded secrets)
+  main.py           # FastAPI entrypoint
+  kb/
+    retriever.py    # Pure-Python BM25 retriever over section-level chunks
+    __main__.py     # CLI helper: python -m app.kb "query"
+docs/
+  policies/         # 9 policy docs + 1 dated addendum (ADD-2026-09)
+.env.example        # Template for required environment variables
+requirements.txt    # Pinned Python dependencies
 ```
 
 ## Eval Pass Rates
