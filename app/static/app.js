@@ -70,6 +70,7 @@
     refundsTable: document.getElementById("refunds-table"),
     refundsTbody: document.getElementById("refunds-tbody"),
     modal: document.getElementById("approval-modal"),
+    modalScroll: document.getElementById("modal-scroll"),
     modalBody: document.getElementById("modal-body"),
     modalResult: document.getElementById("modal-result"),
     modalCloseBtn: document.getElementById("modal-close-btn"),
@@ -665,6 +666,9 @@
         ${retryHtml}
       `;
       el.modalResult.classList.remove("hidden");
+      if (el.modalScroll) {
+        el.modalScroll.scrollTop = el.modalScroll.scrollHeight;
+      }
 
       el.modalRejectBtn.disabled = true;
       el.modalReplayBtn.classList.remove("hidden");
@@ -695,6 +699,9 @@
       el.modalResult.className = "modal-result is-error";
       el.modalResult.textContent = "Request failed: " + err.message;
       el.modalResult.classList.remove("hidden");
+      if (el.modalScroll) {
+        el.modalScroll.scrollTop = el.modalScroll.scrollHeight;
+      }
       el.modalConfirmBtn.disabled = false;
     }
   }
@@ -820,6 +827,11 @@
     el.modalCloseBtn.addEventListener("click", closeApprovalModal);
     el.modal.addEventListener("click", (e) => {
       if (e.target === el.modal) closeApprovalModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !el.modal.classList.contains("hidden")) {
+        closeApprovalModal();
+      }
     });
     el.modalConfirmBtn.addEventListener("click", () => executeApprovalConfirm(false));
     el.modalReplayBtn.addEventListener("click", () => executeApprovalConfirm(true));
