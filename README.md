@@ -10,7 +10,7 @@ An AI operations support agent that answers from versioned policy documents with
 - [x] Part C: Chaos Mode recovery, loop cap, and prompt-injection defenses
 - [x] UI: Single-screen OpsLedger web app
 - [x] Part D: 15-case automated eval runner
-- [ ] Stretch: Execution trace view
+- [x] Stretch: Execution trace view
 - [ ] Stretch: p50/p95 latency, token usage, and USD cost per ticket
 - [ ] Stretch: Expand eval suite to 35 cases
 - [ ] Deployment config and final documentation

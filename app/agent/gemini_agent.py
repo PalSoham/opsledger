@@ -108,6 +108,7 @@ class AgentReply:
     reply: str
     pending_approval: Optional[dict] = None
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    trace: list[dict[str, Any]] = field(default_factory=list)
     steps_used: int = 0
 
 
@@ -143,25 +144,47 @@ class OpsLedgerAgent:
         self,
         history: list[types.Content],
         config: types.GenerateContentConfig,
-    ) -> tuple[Any, str]:
+    ) -> tuple[Any, str, list[dict[str, Any]]]:
         """Try the primary model with bounded retry/backoff, then fallback Flash-Lite models."""
         candidates = [self.model, self.model, *self.fallback_models]
         last_error: Optional[Exception] = None
+        attempts_log: list[dict[str, Any]] = []
 
         for idx, model_name in enumerate(candidates):
+            attempt_t0 = time.perf_counter()
             try:
                 response = self._client.models.generate_content(
                     model=model_name,
                     contents=history,
                     config=config,
                 )
-                return response, model_name
+                attempts_log.append(
+                    {
+                        "attempt": idx + 1,
+                        "model": model_name,
+                        "status": "ok",
+                        "duration_ms": round((time.perf_counter() - attempt_t0) * 1000, 1),
+                        "backoff_seconds": 0.0,
+                    }
+                )
+                return response, model_name, attempts_log
             except Exception as exc:
                 last_error = exc
+                delay = round(0.5 * (idx + 1), 2) if idx < len(candidates) - 1 else 0.0
+                attempts_log.append(
+                    {
+                        "attempt": idx + 1,
+                        "model": model_name,
+                        "status": "error",
+                        "error": f"{type(exc).__name__}: {str(exc)[:140]}",
+                        "duration_ms": round((time.perf_counter() - attempt_t0) * 1000, 1),
+                        "backoff_seconds": delay,
+                    }
+                )
                 if not self._is_transient_llm_error(exc):
                     raise
                 if idx < len(candidates) - 1:
-                    time.sleep(0.5 * (idx + 1))
+                    time.sleep(delay)
 
         raise RuntimeError(f"All Gemini models failed after retries: {last_error}")
 
@@ -248,14 +271,27 @@ class OpsLedgerAgent:
         )
 
         recorded_calls: list[dict[str, Any]] = []
+        trace: list[dict[str, Any]] = []
         latest_approval: Optional[dict] = None
         steps_used = 0
 
         for _ in range(self.max_steps):
             steps_used += 1
+            llm_t0 = time.perf_counter()
             try:
-                response, _used_model = self._generate_with_retry(history, config)
+                response, used_model, llm_attempts = self._generate_with_retry(history, config)
             except Exception as exc:
+                trace.append(
+                    {
+                        "step": steps_used,
+                        "type": "llm_call",
+                        "label": self.model,
+                        "status": "error",
+                        "retries": 0,
+                        "duration_ms": round((time.perf_counter() - llm_t0) * 1000, 1),
+                        "detail": {"error": f"{type(exc).__name__}: {exc}"},
+                    }
+                )
                 return AgentReply(
                     session_id=session_id,
                     reply=(
@@ -265,8 +301,21 @@ class OpsLedgerAgent:
                     ),
                     pending_approval=latest_approval,
                     tool_calls=recorded_calls,
+                    trace=trace,
                     steps_used=steps_used,
                 )
+
+            trace.append(
+                {
+                    "step": steps_used,
+                    "type": "llm_call",
+                    "label": used_model,
+                    "status": "ok",
+                    "retries": max(0, len(llm_attempts) - 1),
+                    "duration_ms": round((time.perf_counter() - llm_t0) * 1000, 1),
+                    "detail": {"attempts": llm_attempts},
+                }
+            )
 
             candidate = response.candidates[0] if response.candidates else None
             if not candidate or not candidate.content:
@@ -284,21 +333,67 @@ class OpsLedgerAgent:
                     reply=text,
                     pending_approval=latest_approval,
                     tool_calls=recorded_calls,
+                    trace=trace,
                     steps_used=steps_used,
                 )
 
             response_parts: list[types.Part] = []
             for call in fn_calls:
                 args = dict(call.args or {})
+                tool_t0 = time.perf_counter()
+                tool_ok = True
                 try:
                     output, approval = self._run_tool(call.name, args, session_id, db_path=db_path)
                 except Exception as exc:
+                    tool_ok = False
                     output, approval = {"error": str(exc)}, None
+                tool_ms = round((time.perf_counter() - tool_t0) * 1000, 1)
 
                 if approval is not None:
                     latest_approval = approval
 
                 recorded_calls.append({"tool": call.name, "args": args, "output": output})
+
+                if call.name == "search_policies" and tool_ok:
+                    chunks_summary = [
+                        {
+                            "citation": c["citation"],
+                            "section_title": c["section_title"],
+                            "score": c["score"],
+                            "effective_date": c["effective_date"],
+                        }
+                        for c in output.get("results", [])
+                    ]
+                    trace.append(
+                        {
+                            "step": steps_used,
+                            "type": "retrieval",
+                            "label": f"search_policies({output.get('query', '')})",
+                            "status": "low_confidence" if output.get("low_confidence") else "ok",
+                            "retries": 0,
+                            "duration_ms": tool_ms,
+                            "detail": {
+                                "query": output.get("query", ""),
+                                "max_score": output.get("max_score", 0.0),
+                                "term_coverage": output.get("term_coverage", 0.0),
+                                "low_confidence": output.get("low_confidence", False),
+                                "chunks": chunks_summary,
+                            },
+                        }
+                    )
+                else:
+                    trace.append(
+                        {
+                            "step": steps_used,
+                            "type": "tool_call",
+                            "label": call.name,
+                            "status": "ok" if tool_ok else "error",
+                            "retries": 0,
+                            "duration_ms": tool_ms,
+                            "detail": {"args": args, "output": output},
+                        }
+                    )
+
                 response_parts.append(
                     types.Part.from_function_response(name=call.name, response=output)
                 )
@@ -314,6 +409,7 @@ class OpsLedgerAgent:
             reply=fallback,
             pending_approval=latest_approval,
             tool_calls=recorded_calls,
+            trace=trace,
             steps_used=steps_used,
         )
 

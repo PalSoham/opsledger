@@ -140,6 +140,7 @@ def api_chat(payload: ChatRequest) -> dict:
         "reply": reply.reply,
         "pending_approval": reply.pending_approval,
         "tool_calls": reply.tool_calls,
+        "trace": reply.trace,
         "steps_used": reply.steps_used,
     }
 

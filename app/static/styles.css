@@ -566,8 +566,75 @@ input:focus-visible {
 
 .tool-log {
   padding: 12px 20px;
-  max-height: 300px;
+  max-height: 440px;
   overflow-y: auto;
+}
+
+.trace-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.trace-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.trace-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+}
+
+.trace-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.trace-chunks {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.74rem;
+  background-color: var(--bg-surface);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.trace-chunks th,
+.trace-chunks td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-hairline);
+  text-align: left;
+}
+
+.trace-chunks th {
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+}
+
+.trace-chunks tr:last-child td {
+  border-bottom: none;
+}
+
+.trace-meta-note {
+  padding: 6px 10px;
+  border-top: 1px solid var(--border-hairline);
+  background-color: var(--bg-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-secondary);
 }
 
 .tool-entry {
@@ -582,10 +649,10 @@ input:focus-visible {
 }
 
 .tool-entry summary {
-  padding: 8px 12px;
+  padding: 8px 10px;
   cursor: pointer;
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 500;
   color: var(--text-primary);
   list-style: none;

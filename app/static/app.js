@@ -12,6 +12,7 @@
     orderFilter: "all",
     activeTab: "orders",
     activeApproval: null,
+    lastTrace: [],
     isSending: false,
   };
 
@@ -238,20 +239,78 @@
     );
   }
 
-  function renderToolLog(calls, stepsUsed) {
+  function traceBadgeClass(type, status) {
+    if (status === "error") return "badge-error";
+    if (status === "low_confidence" || status === "partial_failure") return "badge-warning";
+    if (type === "retrieval") return "badge-neutral";
+    if (type === "gateway") return "badge-success";
+    return "badge-neutral";
+  }
+
+  function renderTrace(traceEvents, stepsUsed) {
+    state.lastTrace = traceEvents || [];
     el.stepsUsedLabel.textContent = `${stepsUsed || 0} step${stepsUsed === 1 ? "" : "s"}`;
-    if (!calls || calls.length === 0) {
-      el.toolLog.innerHTML = '<p class="empty-state">No backend tools called on this turn.</p>';
+    if (!state.lastTrace.length) {
+      el.toolLog.innerHTML =
+        '<p class="empty-state">Send a message to inspect retrieved chunks, tool JSON, retries, and latency.</p>';
       return;
     }
 
-    el.toolLog.innerHTML = calls
-      .map((call, idx) => {
-        const payload = { args: call.args, output: call.output };
+    el.toolLog.innerHTML = state.lastTrace
+      .map((ev, idx) => {
+        const typeTag = String(ev.type || "step").toUpperCase();
+        const badgeCls = traceBadgeClass(ev.type, ev.status);
+        const retryTag =
+          ev.retries > 0
+            ? `<span class="badge badge-warning">${ev.retries} retry</span>`
+            : "";
+        const duration = ev.duration_ms != null ? `${Number(ev.duration_ms).toFixed(0)} ms` : "—";
+
+        let bodyHtml = "";
+        if (ev.type === "retrieval" && ev.detail) {
+          const d = ev.detail;
+          const rows = (d.chunks || [])
+            .map(
+              (c) => `
+                <tr>
+                  <td class="mono"><span class="cite-tag">[${escapeHtml(c.citation)}]</span></td>
+                  <td>${escapeHtml(c.section_title)}</td>
+                  <td class="mono">${Number(c.score).toFixed(3)}</td>
+                </tr>
+              `
+            )
+            .join("");
+          bodyHtml = `
+            <div class="trace-meta-note">
+              max_score=${Number(d.max_score || 0).toFixed(3)} &middot;
+              term_coverage=${Number(d.term_coverage || 0).toFixed(2)} &middot;
+              low_confidence=${String(Boolean(d.low_confidence))}
+            </div>
+            <table class="trace-chunks">
+              <thead><tr><th>Citation</th><th>Section</th><th>BM25</th></tr></thead>
+              <tbody>${rows || '<tr><td colspan="3">No matches</td></tr>'}</tbody>
+            </table>
+          `;
+        } else {
+          bodyHtml = `<pre>${escapeHtml(JSON.stringify(ev.detail || ev, null, 2))}</pre>`;
+        }
+
+        const openAttr = ev.type === "retrieval" || idx === state.lastTrace.length - 1 ? "open" : "";
         return `
-          <details class="tool-entry" ${idx === calls.length - 1 ? "open" : ""}>
-            <summary>${idx + 1}. ${escapeHtml(call.tool)}</summary>
-            <pre>${escapeHtml(JSON.stringify(payload, null, 2))}</pre>
+          <details class="tool-entry" ${openAttr}>
+            <summary>
+              <div class="trace-summary-row">
+                <div class="trace-left">
+                  <span class="badge ${badgeCls}">${escapeHtml(typeTag)}</span>
+                  <span class="trace-label">${escapeHtml(ev.label)}</span>
+                </div>
+                <div class="trace-right">
+                  ${retryTag}
+                  <span class="mono">${duration}</span>
+                </div>
+              </div>
+            </summary>
+            ${bodyHtml}
           </details>
         `;
       })
@@ -554,6 +613,22 @@
         result.partial_failure || result.escalation_required ? "error" : "agent",
         `${heading} for \`${apr.order_id}\`: ${result.message || data.error || ""}`
       );
+      const retryCount = Math.max(0, (result.retry_attempts || []).length - 1);
+      const gwEvent = {
+        step: "exec",
+        type: "gateway",
+        label: `execute_refund(${apr.order_id})`,
+        status: result.partial_failure ? "partial_failure" : result.escalation_required ? "error" : "ok",
+        retries: retryCount,
+        duration_ms: null,
+        detail: {
+          status: result.status,
+          idempotency_key: result.idempotency_key,
+          already_processed: Boolean(result.already_processed),
+          retry_attempts: result.retry_attempts || [],
+        },
+      };
+      renderTrace([...state.lastTrace, gwEvent], el.stepsUsedLabel.textContent.split(" ")[0]);
       await refreshAll();
     } catch (err) {
       el.modalResult.className = "modal-result is-error";
@@ -599,7 +674,7 @@
         throw new Error(data.detail || `Server returned ${res.status}`);
       }
       appendMessage("agent", data.reply, { approval: data.pending_approval });
-      renderToolLog(data.tool_calls, data.steps_used);
+      renderTrace(data.trace || [], data.steps_used);
       await refreshAll();
     } catch (err) {
       appendMessage(
@@ -622,7 +697,7 @@
       state.sessionId = makeSessionId();
       el.sessionIdLabel.textContent = state.sessionId;
       renderWelcome();
-      renderToolLog([], 0);
+      renderTrace([], 0);
     });
 
     el.chatForm.addEventListener("submit", (e) => {
