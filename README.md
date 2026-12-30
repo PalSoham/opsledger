@@ -40,7 +40,7 @@ app/
     __main__.py     # CLI helper: python -m app.kb "query"
   db/
     database.py     # SQLite schema and read helpers
-    seed.py         # Idempotent seed script (12 accounts, 28 orders)
+    seed.py         # Idempotent seed script (12 accounts, 29 orders)
   tools/
     schemas.py      # Strictly typed Pydantic schemas for the 3 tools
     rules.py        # Deterministic policy & Decimal refund math engine

@@ -21,7 +21,7 @@ def get_settings() -> Settings:
     """Read application settings from the environment with safe defaults."""
     return Settings(
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
-        gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip(),
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip(),
         db_path=os.getenv("DB_PATH", "data/opsledger.db").strip(),
         max_agent_steps=int(os.getenv("MAX_AGENT_STEPS", "6")),
         app_host=os.getenv("APP_HOST", "0.0.0.0").strip(),

@@ -1,4 +1,4 @@
-"""Idempotent seed script: 12 accounts, 28 realistic orders, shipments, and past refunds.
+"""Idempotent seed script: 12 accounts, 29 realistic orders, shipments, and past refunds.
 
 Dates are computed relative to today so return windows stay valid whenever the app runs.
 Run manually with: python -m app.db.seed
