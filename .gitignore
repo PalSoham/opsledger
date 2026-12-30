@@ -1,0 +1,27 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Local databases & generated eval artifacts
+*.db
+*.sqlite
+*.sqlite3
+evals/results/
+
+# Assignment brief (do not publish)
+AntBox_AI_Engineer_Assignment.pdf
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

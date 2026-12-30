@@ -1,0 +1,48 @@
+# OpsLedger
+
+An AI operations support agent that answers from versioned policy documents with inline citations, runs all refund rules and math in backend code, requires human confirmation before changing data, stays safe under failures and prompt injections, and proves behavior with automated evals.
+
+## Status
+
+- [x] Step 1: Project scaffold and pinned dependencies
+- [ ] Part A: 10 policy docs with conflicts, dated addendum, and retriever
+- [ ] Part B: SQLite database, strictly typed tools, rule engine, and approval flow
+- [ ] Part C: Chaos Mode recovery, loop cap, and prompt-injection defenses
+- [ ] UI: Single-screen OpsLedger web app
+- [ ] Part D: 15-case automated eval runner
+- [ ] Stretch: Execution trace view
+- [ ] Stretch: p50/p95 latency, token usage, and USD cost per ticket
+- [ ] Stretch: Expand eval suite to 35 cases
+- [ ] Deployment config and final documentation
+
+## Local Setup
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+# Add your real GEMINI_API_KEY inside .env
+uvicorn app.main:app --reload
+```
+
+Open `http://127.0.0.1:8000/health` to verify the server responds.
+
+## Project Structure
+
+```text
+app/
+  __init__.py
+  config.py      # Environment configuration (no hardcoded secrets)
+  main.py        # FastAPI entrypoint
+.env.example     # Template for required environment variables
+requirements.txt # Pinned Python dependencies
+```
+
+## Eval Pass Rates
+
+_Will be populated after running `python evals/run_evals.py`._
+
+## Post-Mortem
+
+_To be written personally by the author after reviewing real failures caught by the eval runner._
